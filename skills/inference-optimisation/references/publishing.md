@@ -24,6 +24,12 @@ A tuned config is only useful if someone else can rebuild it and get the same re
 
 ## 4. Acceptance gates (all required, on the clean build)
 
+`python3 scripts/bench.py gates configs/clean.json --context <window> --speed-floor <tok/s>` runs gates 1–6
+below, writes `gates.jsonl`, and exits 0 only if all pass. Skip gates that don't apply with
+`"gates": {"skip": ["reasoning"]}`; set the body that turns thinking on in `"gates": {"reasoning_body": {...}}`.
+Its speed gate is a 3-request median at 1,024 output tokens, not the 30-second window below; use it as a
+floor check and keep the 30-second measurement for published numbers.
+
 1. **Load:** the server becomes healthy, and `/v1/models` lists the model.
 2. **Chat:** a short answer with a stop finish.
 3. **Reasoning:** thinking separated from content, with the correct answer.

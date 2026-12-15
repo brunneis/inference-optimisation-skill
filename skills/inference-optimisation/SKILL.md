@@ -87,6 +87,10 @@ Report progress as a percentage of the practical ceiling. If the user's target i
    - Make the harness refuse to run otherwise.
    - Record the state at the end of each run, and void the run if it changed.
    - Restore any profile you changed when you finish, and tell the user.
+   - **If the server is in production** (real users you must not stop), add a `busy` probe to every config
+     (`scripts/inflight.py`, or a count of other clients' in-flight requests from the gateway). `bench.py` then
+     waits for quiet, discards samples that overlapped another request, and flags `BUSY` if it never got quiet.
+     Without it, one client's long session can move c1 by 30%+ and fake a win or a regression.
 4. **Run one GPU job at a time.** Serialize them with a lock (`scripts/queue.sh`).
    - Never use `pkill -f`/`pgrep -f` patterns that can match your own shell.
    - Detach long queues (`setsid nohup … &`) so they survive agent restarts.

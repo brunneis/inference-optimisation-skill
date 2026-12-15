@@ -95,9 +95,17 @@ The skill has three parts:
   - peak memory, with a cap watchdog.
 
   It flags looping output, failed requests and runs on battery. Token counts come from server usage stats, never from streamed chunks, and everything lands in `ledger.jsonl`.
+  - Prompt sizes are calibrated against the server's own tokenizer, so a "32K" prefill cell really is ~32K prompt tokens.
+  - When the engine reports llama.cpp-style `timings`, it also logs the engine's own decode rate and the speculative acceptance rate.
+  - On a server that also serves real users, a `busy` probe makes it wait for quiet and retry samples that overlapped someone else's request.
+  - `bench.py gates` runs the six acceptance gates from `publishing.md` (load, chat, reasoning, tools round trip, context needle, speed).
+  - Servers behind an API key work (`api_key_env`).
 - `ceiling.py` computes the theoretical ceilings from a JSON of measured bandwidth and FLOPs plus component sizes.
-- `queue.sh` is a serialized, detachable run queue, for interleaving control/candidate/control runs.
+- `queue.sh` is a serialized, detachable run queue, for interleaving control/candidate/control runs. It locks with `flock`, or with perl where `flock` doesn't exist (macOS), and refuses to run unlocked.
 - `mem.sh` reports a container's real footprint. That includes driver residency on unified-memory GPUs, which cgroups don't see.
+- `inflight.py` prints how many requests a server is processing (llama.cpp `/slots`, vLLM/SGLang `/metrics`), for the `busy` probe.
+
+Tests: `python3 -m unittest discover -s tests` runs the harness against a mock OpenAI server (no GPU needed).
 
 ## Install
 
@@ -125,6 +133,13 @@ mkdir -p configs && cp $S/examples/config-existing-server.json configs/base.json
 python3 $S/scripts/bench.py run configs/base.json --long 131072            # one run
 bash $S/scripts/queue.sh base cand base                                     # interleaved A/B
 python3 $S/scripts/bench.py show                                            # ledger table
+python3 $S/scripts/bench.py gates configs/base.json --context 262144        # acceptance gates
+```
+
+If the server also serves real users, add a busy probe to the config so samples never overlap their requests:
+
+```json
+"busy": {"probe": ["python3", "scripts/inflight.py", "http://127.0.0.1:8000"], "counts_self": true}
 ```
 
 ## Principles that carried the most weight
