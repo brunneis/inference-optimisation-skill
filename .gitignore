@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 ledger.jsonl
 runs-*.log
+gates.jsonl
