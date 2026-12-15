@@ -27,6 +27,7 @@ You are optimising the serving speed of a local LLM on this machine. Use the `in
    - Inventory the machine, and measure real bandwidth and matmul throughput.
    - Compute the ceilings with `scripts/ceiling.py` and write them to `THEORY.md`.
    - Measure the baseline with `scripts/bench.py`.
+   - If the server also serves real users, add a `busy` probe to every config (`scripts/inflight.py`, or a count of other clients' requests from your gateway) so no sample overlaps their traffic.
 2. **Loop:**
    - Pick the lever with the biggest expected gain, using the lever order in `SKILL.md` and the evidence in `references/levers.md`.
    - Make exactly one change in a new config.
@@ -80,7 +81,7 @@ Rules for the report:
 - If asked to publish, follow `references/publishing.md`:
   - land the code on a pinned commit;
   - build cleanly from pins;
-  - run the acceptance gates;
+  - run the acceptance gates (`scripts/bench.py gates`);
   - prove the clean build matches the best;
   - grep for secrets;
   - open a PR from the current main.

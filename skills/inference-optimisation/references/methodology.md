@@ -5,7 +5,7 @@ Most "wins" and "regressions" in inference tuning are measurement errors. In eve
 ## Counting
 
 - **Count tokens with the tokenizer or the server's usage stats, not streamed chunks.** With speculative decoding, engines emit several tokens per SSE chunk; counting chunks under-reported MTP decode. Use `stream_options: {include_usage: true}` or `continuous_usage_stats`, or re-tokenize the output.
-- **Size prompts with the real tokenizer.** "Random word" documents were ~3.5 tokens per word, not ~1.3–1.9, so nominal "32K/128K" cells were really 58K/232K.
+- **Size prompts with the real tokenizer.** "Random word" documents were ~3.5 tokens per word, not ~1.3–1.9, so nominal "32K/128K" cells were really 58K/232K. The other way round happens too: a fixed 1.6 tokens/word guess gave a "4K" cell of 2.7K tokens on DeepSeek V4.1. `bench.py` now measures tokens per word against the server at the start of each run (two prompt sizes, so the chat template's overhead cancels) and logs it as `tokens_per_word`.
 - **Build prompts before the clock starts.** Make them unique per run, with a random prefix, so prefix caching cannot hit, unless you are measuring cache hits deliberately.
 - **Decode tok/s:** completion tokens after the first token ÷ time since the first token.
 - **Prefill tok/s:** prompt tokens ÷ TTFT on a cold, unique prompt. Report cold and warm (cache-hit) separately; never publish a cache-hit prefill as prefill.
@@ -20,6 +20,7 @@ Most "wins" and "regressions" in inference tuning are measurement errors. In eve
   - prompt content, because acceptance depends on text type.
 - Take ≥6 decode samples and use the median. Use a fixed, seeded prompt panel; random prompts moved acceptance from 2.4 to 3.7 and made c1 comparisons pure noise.
 - **Interleave runs:** control, candidate, control. Compare a candidate only with its neighbours. Drift over an hour can exceed the effect you are measuring: the same config measured 53.8 and then 49.5 an hour apart.
+- **Shared servers:** other users' requests are the biggest noise source of all. On an L40S that also served an agent workload, the same config measured 31 tok/s c1 with traffic and 70 tok/s in quiet gaps. Measure only in quiet gaps: give `bench.py` a `busy` probe; it waits for quiet, polls during each sample and retries samples that overlapped (`busy_discarded`). Prefer the engine's own `timings.predicted_per_second` (`c1_engine_decode`) as a second opinion: it excludes network and queueing.
 - **When comparing engines,** run them on the same card on the same day, back to back. Accept "B is faster" only if a bootstrap 95% CI of median(B)/median(A) is above 1.0.
 - Discard cold first runs and the first boot after a JIT cache miss (36 vs 90 tok/s on one vLLM boot).
 - Microbenchmarks need interleaved min-of-N timing; clock ramp-up made one kernel look 2.5× slower than it was.
@@ -29,6 +30,7 @@ Most "wins" and "regressions" in inference tuning are measurement errors. In eve
 - Judge per-step time (ms per verify step) and accepted length separately. tok/s = a ÷ step_time.
 - Higher acceptance can be slower: a 7-token draft accepted 3.26 vs MTP's 2.85, yet ran 11–14% slower.
 - Acceptance counters may only update on request completion, so a short window sees a biased sample. Probe whole requests.
+- llama.cpp-style servers return `timings.draft_n` / `draft_n_accepted` per request; `bench.py` sums them over the c1 panel into `spec_accept`. In a DSpark sweep, acceptance went 40% → 83% as the confidence threshold rose while c1 *fell*: the drafter proposed fewer tokens. Judge by tok/s, read acceptance for the why.
 - Acceptance depends on content and temperature. Code and greedy decoding draft far better than sampled prose. Report the panel, temperature and thinking mode with every number.
 - A greedy equivalence check (spec on vs off) can diverge because of numerics: different kernels for M=1 vs M=k rows. Compare logits at the divergence point before calling it a bug. A top-2 tie of 0.016 nats is not a bug.
 
